@@ -1,0 +1,155 @@
+diff --git a/cmd/geth/chaincmd.go b/cmd/geth/chaincmd.go
+index 247652008..caca2c6e6 100644
+--- a/cmd/geth/chaincmd.go
++++ b/cmd/geth/chaincmd.go
+@@ -79,6 +79,7 @@ var (
+ 			utils.OverridePasteur,
+ 			utils.OverrideJenner,
+ 			utils.OverridePtolemy,
++			utils.OverridePtolemyPQ,
+ 			utils.OverrideBPO1,
+ 			utils.OverrideBPO2,
+ 			utils.OverrideUBT,
+@@ -383,6 +384,10 @@ func initGenesis(ctx *cli.Context) error {
+ 		v := ctx.Uint64(utils.OverridePtolemy.Name)
+ 		overrides.OverridePtolemy = &v
+ 	}
++	if ctx.IsSet(utils.OverridePtolemyPQ.Name) {
++		v := ctx.Uint64(utils.OverridePtolemyPQ.Name)
++		overrides.OverridePtolemyPQ = &v
++	}
+ 	if ctx.IsSet(utils.OverrideAmsterdam.Name) {
+ 		v := ctx.Uint64(utils.OverrideAmsterdam.Name)
+ 		overrides.OverrideAmsterdam = &v
+diff --git a/cmd/geth/config.go b/cmd/geth/config.go
+index a0de73ab9..441ac1dc2 100644
+--- a/cmd/geth/config.go
++++ b/cmd/geth/config.go
+@@ -301,6 +301,10 @@ func makeFullNode(ctx *cli.Context) (*node.Node, ethapi.Backend) {
+ 		v := ctx.Uint64(utils.OverridePtolemy.Name)
+ 		cfg.Eth.OverridePtolemy = &v
+ 	}
++	if ctx.IsSet(utils.OverridePtolemyPQ.Name) {
++		v := ctx.Uint64(utils.OverridePtolemyPQ.Name)
++		cfg.Eth.OverridePtolemyPQ = &v
++	}
+ 	if ctx.IsSet(utils.OverrideAmsterdam.Name) {
+ 		v := ctx.Uint64(utils.OverrideAmsterdam.Name)
+ 		cfg.Eth.OverrideAmsterdam = &v
+diff --git a/cmd/geth/main.go b/cmd/geth/main.go
+index c96a92349..304d78502 100644
+--- a/cmd/geth/main.go
++++ b/cmd/geth/main.go
+@@ -74,6 +74,7 @@ var (
+ 		utils.OverridePasteur,
+ 		utils.OverrideJenner,
+ 		utils.OverridePtolemy,
++		utils.OverridePtolemyPQ,
+ 		utils.OverrideBPO1,
+ 		utils.OverrideBPO2,
+ 		utils.OverrideUBT,
+diff --git a/cmd/utils/flags.go b/cmd/utils/flags.go
+index 601d1ec73..c985e7815 100644
+--- a/cmd/utils/flags.go
++++ b/cmd/utils/flags.go
+@@ -336,6 +336,11 @@ var (
+ 		Usage:    "Manually specify the Ptolemy fork timestamp, overriding the bundled setting",
+ 		Category: flags.EthCategory,
+ 	}
++	OverridePtolemyPQ = &cli.Uint64Flag{
++		Name:     "override.ptolemypq",
++		Usage:    "Manually specify the PtolemyPQ fork timestamp, overriding the bundled setting",
++		Category: flags.EthCategory,
++	}
+ 	OverrideBPO1 = &cli.Uint64Flag{
+ 		Name:     "override.bpo1",
+ 		Usage:    "Manually specify the bpo1 fork timestamp, overriding the bundled setting",
+diff --git a/core/genesis.go b/core/genesis.go
+index 8b9e20176..b875ac7d3 100644
+--- a/core/genesis.go
++++ b/core/genesis.go
+@@ -297,6 +297,7 @@ type ChainOverrides struct {
+ 	OverridePasteur        *uint64
+ 	OverrideJenner         *uint64
+ 	OverridePtolemy        *uint64
++	OverridePtolemyPQ      *uint64
+ 	OverrideBPO1           *uint64
+ 	OverrideBPO2           *uint64
+ 	OverrideUBT            *uint64
+@@ -344,6 +345,9 @@ func (o *ChainOverrides) apply(cfg *params.ChainConfig) error {
+ 	if o.OverridePtolemy != nil {
+ 		cfg.PtolemyTime = o.OverridePtolemy
+ 	}
++	if o.OverridePtolemyPQ != nil {
++		cfg.PtolemyPQTime = o.OverridePtolemyPQ
++	}
+ 	if o.OverrideAmsterdam != nil {
+ 		cfg.AmsterdamTime = o.OverrideAmsterdam
+ 	}
+diff --git a/eth/backend.go b/eth/backend.go
+index 1ec0eb18f..678e14438 100644
+--- a/eth/backend.go
++++ b/eth/backend.go
+@@ -291,6 +291,10 @@ func New(stack *node.Node, config *ethconfig.Config) (*Ethereum, error) {
+ 		chainConfig.PtolemyTime = config.OverridePtolemy
+ 		overrides.OverridePtolemy = config.OverridePtolemy
+ 	}
++	if config.OverridePtolemyPQ != nil {
++		chainConfig.PtolemyPQTime = config.OverridePtolemyPQ
++		overrides.OverridePtolemyPQ = config.OverridePtolemyPQ
++	}
+ 	if config.OverrideAmsterdam != nil {
+ 		chainConfig.AmsterdamTime = config.OverrideAmsterdam
+ 		overrides.OverrideAmsterdam = config.OverrideAmsterdam
+diff --git a/eth/ethconfig/config.go b/eth/ethconfig/config.go
+index fe5b06856..2cc23cef0 100644
+--- a/eth/ethconfig/config.go
++++ b/eth/ethconfig/config.go
+@@ -273,6 +273,9 @@ type Config struct {
+ 	// OverridePtolemy (TODO: remove after the fork)
+ 	OverridePtolemy *uint64 `toml:",omitempty"`
+ 
++	// OverridePtolemyPQ (TODO: remove after the fork)
++	OverridePtolemyPQ *uint64 `toml:",omitempty"`
++
+ 	// OverrideAmsterdam (TODO: remove after the fork)
+ 	OverrideAmsterdam *uint64 `toml:",omitempty"`
+ 
+diff --git a/eth/ethconfig/gen_config.go b/eth/ethconfig/gen_config.go
+index 39ac70170..a4f2a9c4b 100644
+--- a/eth/ethconfig/gen_config.go
++++ b/eth/ethconfig/gen_config.go
+@@ -86,6 +86,7 @@ func (c Config) MarshalTOML() (interface{}, error) {
+ 		OverridePasteur         *uint64       `toml:",omitempty"`
+ 		OverrideJenner          *uint64       `toml:",omitempty"`
+ 		OverridePtolemy         *uint64       `toml:",omitempty"`
++		OverridePtolemyPQ       *uint64       `toml:",omitempty"`
+ 		OverrideAmsterdam       *uint64       `toml:",omitempty"`
+ 		OverrideBPO1            *uint64       `toml:",omitempty"`
+ 		OverrideBPO2            *uint64       `toml:",omitempty"`
+@@ -164,6 +165,7 @@ func (c Config) MarshalTOML() (interface{}, error) {
+ 	enc.OverridePasteur = c.OverridePasteur
+ 	enc.OverrideJenner = c.OverrideJenner
+ 	enc.OverridePtolemy = c.OverridePtolemy
++	enc.OverridePtolemyPQ = c.OverridePtolemyPQ
+ 	enc.OverrideAmsterdam = c.OverrideAmsterdam
+ 	enc.OverrideBPO1 = c.OverrideBPO1
+ 	enc.OverrideBPO2 = c.OverrideBPO2
+@@ -246,6 +248,7 @@ func (c *Config) UnmarshalTOML(unmarshal func(interface{}) error) error {
+ 		OverridePasteur         *uint64        `toml:",omitempty"`
+ 		OverrideJenner          *uint64        `toml:",omitempty"`
+ 		OverridePtolemy         *uint64        `toml:",omitempty"`
++		OverridePtolemyPQ       *uint64        `toml:",omitempty"`
+ 		OverrideAmsterdam       *uint64        `toml:",omitempty"`
+ 		OverrideBPO1            *uint64        `toml:",omitempty"`
+ 		OverrideBPO2            *uint64        `toml:",omitempty"`
+@@ -463,6 +466,9 @@ func (c *Config) UnmarshalTOML(unmarshal func(interface{}) error) error {
+ 	if dec.OverridePtolemy != nil {
+ 		c.OverridePtolemy = dec.OverridePtolemy
+ 	}
++	if dec.OverridePtolemyPQ != nil {
++		c.OverridePtolemyPQ = dec.OverridePtolemyPQ
++	}
+ 	if dec.OverrideAmsterdam != nil {
+ 		c.OverrideAmsterdam = dec.OverrideAmsterdam
+ 	}
