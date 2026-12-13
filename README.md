@@ -2,7 +2,8 @@
 
 Adds `--override.ptolemypq <unix time>` to geth, so a devnet can schedule the
 PtolemyPQ fork from bnb-chain/bsc PR #3917 (the ML-DSA-44 and SLH-DSA-SHA2-128s
-precompiles at `0x71` and `0x72`).
+precompiles at `0x71` and `0x72`). It runs the public PQLane devnet:
+https://pqlane.xyz.
 
 The PR adds `ChainConfig.PtolemyPQTime` but no way to set it on a node that
 runs a built-in chain config. node-deploy runs the built-in `RialtoChainConfig`
